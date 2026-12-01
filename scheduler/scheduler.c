@@ -3,10 +3,10 @@
 #include <unistd.h>
 #include "scheduler.h"
 
+// Helps in creating a new process
 pid_t create_process(void (*workload)(void))
 {
     fflush(stdout);
-
     pid_t pid = fork();
 
     if (pid < 0)
@@ -17,7 +17,7 @@ pid_t create_process(void (*workload)(void))
     else if (pid == 0)
     {
         workload();
-        exit(EXIT_SUCCESS);
+        exit(0);
     }
 
     return pid;

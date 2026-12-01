@@ -1,9 +1,9 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
-
 #include "processes/processes.h"
 #include "scheduler/scheduler.h"
+
 
 int main(void)
 {
@@ -27,8 +27,12 @@ int main(void)
     printf("CPU-bound child PID: %d\n", cpu_pid);
     printf("IO-bound child PID: %d\n", io_pid);
 
+
+    
     // Prevent conflicting terminal input
     waitpid(io_pid, NULL, 0);
+
+
 
     // Create mixed process
     pid_t mixed_pid = create_process(statistical_calculator);
@@ -41,10 +45,12 @@ int main(void)
 
     printf("Mixed child PID: %d\n", mixed_pid);
 
-    // Wait for remaining children
+
+
+
+
     waitpid(cpu_pid, NULL, 0);
     waitpid(mixed_pid, NULL, 0);
-
     printf("All child processes terminated.\n");
 
     return 0;
