@@ -33,6 +33,20 @@ typedef struct
     ProcessType type;
     ProcessState state;
     int priority;
+    void (*workload)(void);
 } PCB;
+
+
+// Initialization Function for processes
+void initialize_process(
+    PCB *process,
+    const char *name,
+    ProcessType type,
+    int priority,
+    void (*workload)(void)
+);
+
+// Function for process resumption
+int resume_process(PCB *process);
 
 #endif

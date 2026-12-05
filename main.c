@@ -2,51 +2,116 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <signal.h>
+#include <errno.h>
 #include "processes/processes.h"
 #include "scheduler/scheduler.h"
+
+#define PROCESS_COUNT 5
 
 int main(void)
 {
     printf("Parent process PID: %d\n", getpid());
 
-    // Create CPU-bound processes
-    pid_t prime_pid = create_process(prime_calculator);
-    pid_t matrix_pid = create_process(matrix_calculator);
 
-    // Create I/O-bound process
-    pid_t data_pid = create_process(data_entry);
+    PCB processes[PROCESS_COUNT];
 
-    // Wait to prevent conflicting terminal input
-    if (data_pid > 0)
-        waitpid(data_pid, NULL, 0);
+    initialize_process(
+        &processes[0],
+        "Prime Calculator",
+        CPU_BOUND,
+        2,
+        prime_calculator
+    );
 
-    // Create second I/O-bound process
-    pid_t inventory_pid = create_process(inventory_management);
+    initialize_process(
+        &processes[1],
+        "Matrix Calculator",
+        CPU_BOUND,
+        2,
+        matrix_calculator
+    );
 
-    if (inventory_pid > 0)
-        waitpid(inventory_pid, NULL, 0);
+    initialize_process(
+        &processes[2],
+        "Data Entry",
+        IO_BOUND,
+        1,
+        data_entry
+    );
 
-    // Create mixed process
-    pid_t stats_pid = create_process(statistical_calculator);
+    initialize_process(
+        &processes[3],
+        "Inventory Management",
+        IO_BOUND,
+        1,
+        inventory_management
+    );
 
-    // Wait for remaining child processes
-    if (prime_pid > 0)
-        waitpid(prime_pid, NULL, 0);
+    initialize_process(
+        &processes[4],
+        "Statistical Calculator",
+        MIXED,
+        2,
+        statistical_calculator
+    );
 
-    if (matrix_pid > 0)
-        waitpid(matrix_pid, NULL, 0);
 
-    if (stats_pid > 0)
-        waitpid(stats_pid, NULL, 0);
+    int failed = 0;
 
-    printf("\nAll child processes terminated.\n");
-
-    if (prime_pid < 0 || matrix_pid < 0 ||
-        data_pid < 0 || inventory_pid < 0 ||
-        stats_pid < 0)
+    // Create all child processes in a suspended state
+    for (int i = 0; i < PROCESS_COUNT; i++)
     {
+        processes[i].pid = create_process(processes[i].workload);
+
+        if (processes[i].pid < 0) {
+            failed = 1;
+            continue;
+        }
+
+        processes[i].state = READY;
+
+        printf("Created %s. PID: %d\n",
+            processes[i].name,
+            processes[i].pid);
+    }
+
+    // Execute each process sequentially
+    for (int i = 0; i < PROCESS_COUNT; i++) {
+
+        if (processes[i].state != READY) continue;
+
+        printf("\nDispatching %s\n", processes[i].name);
+        fflush(stdout);
+
+        if (resume_process(&processes[i]) < 0) {
+            failed = 1;
+
+            // Clean up the suspended child
+            kill(processes[i].pid, SIGKILL);
+        }
+
+        pid_t result;
+
+        do {
+            result = waitpid(processes[i].pid, NULL, 0);
+        } while (result < 0 && errno == EINTR);
+
+        if (result > 0) {
+            processes[i].state = TERMINATED;
+        }
+        else {
+            perror("waitpid failed");
+            failed = 1;
+        }
+    }
+
+    if (failed) {
+        printf("\nProcess management encountered an error.\n");
         return 1;
     }
+
+    printf("\nAll child processes terminated.\n");
 
     return 0;
 }
