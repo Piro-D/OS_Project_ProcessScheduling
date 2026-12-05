@@ -39,6 +39,8 @@ typedef struct
 } PCB;
 
 
+
+
 // Initialization Function for processes
 void initialize_process(
     PCB *process,
@@ -56,5 +58,8 @@ int suspend_process(PCB *process);
 
 // Function to execute the process
 int execute_quantum(PCB *process, int quantum);
+
+// Round Robin Function
+int schedule_round_robin(PCB porcesses[], int count, int quantum);
 
 #endif

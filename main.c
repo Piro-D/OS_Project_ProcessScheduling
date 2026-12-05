@@ -76,30 +76,13 @@ int main(void)
     }
 
     
-
-    for (int i = 0; i < PROCESS_COUNT; i++)
-    {
-        printf("\nDispatching %s\n", processes[i].name);
-        fflush(stdout);
-
-        while (processes[i].state == READY) {
-            // printf("\nExecuting %s for %d ms\n",processes[i].name, INITIAL_QUANTUM);
-            // fflush(stdout);
-
-            int result = execute_quantum(&processes[i], INITIAL_QUANTUM);
-
-            if (result < 0) {
-                failed = 1;
-                break;
-            }
-
-            if (result == 1) {
-                printf("%s terminated.\n", processes[i].name);
-            } 
+    // Execute Round Robin scheduling
+    if (!failed) {
+        if (schedule_round_robin(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
+            failed = 1;
         }
-
-        if (failed) break;
     }
+    
 
 
 

@@ -174,3 +174,62 @@ int execute_quantum(PCB *process, int quantum) {
 
 
 
+
+int schedule_round_robin(PCB processes[], int count, int quantum)
+{
+    int remaining = 0;
+    int io_owner = -1;
+
+    // Count successfully created processes
+    for (int i = 0; i < count; i++) {
+        if (processes[i].state == READY) {
+            remaining++;
+        }
+    }
+
+    // Continue until all processes terminate
+    while (remaining > 0) {
+        for (int i = 0; i < count; i++) {
+            if (processes[i].state != READY) {
+                continue;
+            }
+
+            // Coordinate interactive processes
+            if (processes[i].type == IO_BOUND ||processes[i].type == MIXED) {
+                if (io_owner == -1) {
+                    io_owner = i;
+                }
+
+                if (io_owner != i) {
+                    continue;
+                }
+            }
+
+            // Execute one quantum
+            int result = execute_quantum(&processes[i],quantum);
+
+            if (result < 0){
+                return -1;
+            }
+
+            // Process has terminated
+            if (result == 1) {
+                remaining--;
+
+                printf("\n%s terminated.\n",
+                       processes[i].name);
+
+                // Release terminal input ownership
+                if (io_owner == i) {
+                    io_owner = -1;
+                }
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+
+

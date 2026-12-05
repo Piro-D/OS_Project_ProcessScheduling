@@ -3,7 +3,7 @@
 #include <unistd.h>
 #include "processes.h"
 
-#define SIZE 500
+#define SIZE 1500
 
 void matrix_calculator(void)
 {

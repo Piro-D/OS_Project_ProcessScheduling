@@ -5,7 +5,7 @@
 
 void prime_calculator(void)
 {
-    int limit = 1000000;
+    int limit = 10000000;
     int count = 0;
 
     printf("Prime Calculator started. PID: %d\n", getpid());
