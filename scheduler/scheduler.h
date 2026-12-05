@@ -1,6 +1,8 @@
 #ifndef SCHEDULER_H
 #define SCHEDULER_H
 
+#define INITIAL_QUANTUM 100
+
 #include <sys/types.h>
 
 // Helper Function to create new processes
@@ -48,5 +50,11 @@ void initialize_process(
 
 // Function for process resumption
 int resume_process(PCB *process);
+
+// Function to suspend process
+int suspend_process(PCB *process);
+
+// Function to execute the process
+int execute_quantum(PCB *process, int quantum);
 
 #endif

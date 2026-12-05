@@ -1,4 +1,3 @@
-
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -76,42 +75,60 @@ int main(void)
             processes[i].pid);
     }
 
-    // Execute each process sequentially
-    for (int i = 0; i < PROCESS_COUNT; i++) {
+    
 
-        if (processes[i].state != READY) continue;
-
+    for (int i = 0; i < PROCESS_COUNT; i++)
+    {
         printf("\nDispatching %s\n", processes[i].name);
         fflush(stdout);
 
-        if (resume_process(&processes[i]) < 0) {
-            failed = 1;
+        while (processes[i].state == READY) {
+            // printf("\nExecuting %s for %d ms\n",processes[i].name, INITIAL_QUANTUM);
+            // fflush(stdout);
 
-            // Clean up the suspended child
-            kill(processes[i].pid, SIGKILL);
+            int result = execute_quantum(&processes[i], INITIAL_QUANTUM);
+
+            if (result < 0) {
+                failed = 1;
+                break;
+            }
+
+            if (result == 1) {
+                printf("%s terminated.\n", processes[i].name);
+            } 
         }
 
-        pid_t result;
-
-        do {
-            result = waitpid(processes[i].pid, NULL, 0);
-        } while (result < 0 && errno == EINTR);
-
-        if (result > 0) {
-            processes[i].state = TERMINATED;
-        }
-        else {
-            perror("waitpid failed");
-            failed = 1;
-        }
+        if (failed) break;
     }
 
+
+
     if (failed) {
+
+        // Terminate and reap all remaining child processes
+        for (int i = 0; i < PROCESS_COUNT; i++)
+        {
+            if (processes[i].pid > 0 && processes[i].state != TERMINATED) {
+                
+                kill(processes[i].pid, SIGKILL);
+
+                pid_t result;
+
+                do {
+                    result = waitpid(processes[i].pid, NULL, 0);
+                } while (result < 0 && errno == EINTR);
+
+                if (result > 0) {
+                    processes[i].state = TERMINATED;
+                }
+            }
+        }
+        
         printf("\nProcess management encountered an error.\n");
         return 1;
     }
 
-    printf("\nAll child processes terminated.\n");
 
+    printf("\nAll child processes terminated.\n");
     return 0;
 }
