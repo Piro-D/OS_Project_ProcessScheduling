@@ -1,10 +1,13 @@
+
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include "processes.h"
 
 void statistical_calculator(void)
 {
     int limit;
+    int range;
     double sum = 0;
     double sum_squared = 0;
 
@@ -13,24 +16,55 @@ void statistical_calculator(void)
     printf("Enter dataset size: ");
     fflush(stdout);
 
-    if (scanf("%d", &limit) != 1 || limit <= 0 || limit > 100000000)
+    if (scanf("%d", &limit) != 1 ||
+        limit <= 0 || limit > 100000000)
     {
         printf("Invalid dataset size.\n");
         return;
     }
 
+    printf("Enter maximum dataset value: ");
+    fflush(stdout);
+
+    if (scanf("%d", &range) != 1 ||
+        range <= 0 || range > 1000000)
+    {
+        printf("Invalid maximum value.\n");
+        return;
+    }
+
+    // Fixed seed for reproducible datasets
+    srand(42);
+
+    int minimum = range;
+    int maximum = 0;
+
     printf("Calculating statistics...\n");
 
-    for (int i = 1; i <= limit; i++)
+    for (int i = 0; i < limit; i++)
     {
-        sum += i;
-        sum_squared += (double)i * i;
+        int value = rand() % range + 1;
+
+        sum += value;
+        sum_squared += (double)value * value;
+
+        if (value < minimum)
+        {
+            minimum = value;
+        }
+
+        if (value > maximum)
+        {
+            maximum = value;
+        }
     }
 
     double mean = sum / limit;
     double variance = (sum_squared / limit) - (mean * mean);
 
-    printf("Dataset size: %d\n", limit);
+    printf("\nDataset size: %d\n", limit);
+    printf("Minimum: %d\n", minimum);
+    printf("Maximum: %d\n", maximum);
     printf("Sum: %.2f\n", sum);
     printf("Mean: %.2f\n", mean);
     printf("Variance: %.2f\n", variance);
