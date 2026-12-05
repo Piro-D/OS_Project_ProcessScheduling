@@ -1,6 +1,8 @@
 
 #include <stdio.h>
 #include <unistd.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include "processes.h"
 
 void data_entry(void)
@@ -10,11 +12,17 @@ void data_entry(void)
 
     printf("Data Entry started. PID: %d\n", getpid());
 
-    FILE *file = fopen("students.csv", "w");
+    if (mkdir("data", 0755) == -1 && errno != EEXIST)
+    {
+        perror("Failed to create data directory");
+        return;
+    }
+
+    FILE *file = fopen("data/students.csv", "w");
 
     if (file == NULL)
     {
-        perror("Failed to open students.csv");
+        perror("Failed to open data/students.csv");
         return;
     }
 
@@ -56,6 +64,6 @@ void data_entry(void)
 
     fclose(file);
 
-    printf("Student records saved to students.csv\n");
+    printf("Student records saved to data/students.csv\n");
     printf("Data Entry finished.\n");
 }

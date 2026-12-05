@@ -1,57 +1,52 @@
+
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include "processes/processes.h"
 #include "scheduler/scheduler.h"
 
-
 int main(void)
 {
     printf("Parent process PID: %d\n", getpid());
 
-    // Create CPU-bound process
-    pid_t cpu_pid = create_process(prime_calculator);
-
-    if (cpu_pid < 0)
-        return 1;
+    // Create CPU-bound processes
+    pid_t prime_pid = create_process(prime_calculator);
+    pid_t matrix_pid = create_process(matrix_calculator);
 
     // Create I/O-bound process
-    pid_t io_pid = create_process(data_entry);
+    pid_t data_pid = create_process(data_entry);
 
-    if (io_pid < 0)
-    {
-        waitpid(cpu_pid, NULL, 0);
-        return 1;
-    }
+    // Wait to prevent conflicting terminal input
+    if (data_pid > 0)
+        waitpid(data_pid, NULL, 0);
 
-    printf("CPU-bound child PID: %d\n", cpu_pid);
-    printf("IO-bound child PID: %d\n", io_pid);
+    // Create second I/O-bound process
+    pid_t inventory_pid = create_process(inventory_management);
 
-
-    
-    // Prevent conflicting terminal input
-    waitpid(io_pid, NULL, 0);
-
-
+    if (inventory_pid > 0)
+        waitpid(inventory_pid, NULL, 0);
 
     // Create mixed process
-    pid_t mixed_pid = create_process(statistical_calculator);
+    pid_t stats_pid = create_process(statistical_calculator);
 
-    if (mixed_pid < 0)
+    // Wait for remaining child processes
+    if (prime_pid > 0)
+        waitpid(prime_pid, NULL, 0);
+
+    if (matrix_pid > 0)
+        waitpid(matrix_pid, NULL, 0);
+
+    if (stats_pid > 0)
+        waitpid(stats_pid, NULL, 0);
+
+    printf("\nAll child processes terminated.\n");
+
+    if (prime_pid < 0 || matrix_pid < 0 ||
+        data_pid < 0 || inventory_pid < 0 ||
+        stats_pid < 0)
     {
-        waitpid(cpu_pid, NULL, 0);
         return 1;
     }
-
-    printf("Mixed child PID: %d\n", mixed_pid);
-
-
-
-
-
-    waitpid(cpu_pid, NULL, 0);
-    waitpid(mixed_pid, NULL, 0);
-    printf("All child processes terminated.\n");
 
     return 0;
 }

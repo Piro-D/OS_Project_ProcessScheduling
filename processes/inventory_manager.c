@@ -1,6 +1,8 @@
 
 #include <stdio.h>
 #include <unistd.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include "processes.h"
 
 void inventory_management(void)
@@ -12,11 +14,17 @@ void inventory_management(void)
 
     printf("Inventory Management started. PID: %d\n", getpid());
 
-    FILE *file = fopen("inventory.csv", "w");
+    if (mkdir("data", 0755) == -1 && errno != EEXIST)
+    {
+        perror("Failed to create data directory");
+        return;
+    }
+
+    FILE *file = fopen("data/inventory.csv", "w");
 
     if (file == NULL)
     {
-        perror("Failed to open inventory.csv");
+        perror("Failed to open data/inventory.csv");
         return;
     }
 
@@ -67,6 +75,6 @@ void inventory_management(void)
     fclose(file);
 
     printf("Total inventory value: %.2f\n", total_value);
-    printf("Inventory records saved to inventory.csv\n");
+    printf("Inventory records saved to data/inventory.csv\n");
     printf("Inventory Management finished.\n");
 }
