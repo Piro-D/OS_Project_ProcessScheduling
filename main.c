@@ -56,6 +56,39 @@ int main(void)
     );
 
 
+
+    int choice;
+
+    printf("====================================\n");
+    printf("     CPU Scheduling Simulator\n");
+    printf("====================================\n");
+    printf("1. Traditional Round Robin\n");
+    printf("2. Dynamic Quantum Time-Sharing\n");
+    printf("3. Exit\n");
+    printf("Select scheduling algorithm: ");
+
+    if (scanf("%d", &choice) != 1){
+        printf("Invalid input.\n");
+        return 1;
+    }
+
+    // Clear remaining characters from the input line
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF) {
+    }
+
+    if (choice == 3) {
+        return 0;
+    }
+
+    if (choice != 1 && choice != 2)
+    {
+        printf("Invalid selection.\n");
+        return 1;
+    }
+
+
+
     int failed = 0;
 
     // Create all child processes in a suspended state
@@ -78,9 +111,48 @@ int main(void)
     
     // Execute Round Robin scheduling
     if (!failed) {
-        if (schedule_round_robin(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
-            failed = 1;
+        // if (schedule_round_robin(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
+        //     failed = 1;
+        // }
+
+        // if (schedule_dqts(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
+        //     failed = 1;
+        // }
+
+
+
+
+        if (!failed)
+        {
+            int result;
+
+            if (choice == 1)
+            {
+                printf("\nStarting Traditional Round Robin...\n");
+
+                result = schedule_round_robin(
+                    processes,
+                    PROCESS_COUNT,
+                    INITIAL_QUANTUM
+                );
+            }
+            else
+            {
+                printf("\nStarting Dynamic Quantum Time-Sharing...\n");
+
+                result = schedule_dqts(
+                    processes,
+                    PROCESS_COUNT,
+                    INITIAL_QUANTUM
+                );
+            }
+
+            if (result < 0)
+            {
+                failed = 1;
+            }
         }
+
     }
     
 

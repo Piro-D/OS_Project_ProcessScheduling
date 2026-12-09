@@ -62,4 +62,7 @@ int execute_quantum(PCB *process, int quantum);
 // Round Robin Function
 int schedule_round_robin(PCB porcesses[], int count, int quantum);
 
+// DQTS function
+int schedule_dqts(PCB processes[], int count, int quantum);
+
 #endif

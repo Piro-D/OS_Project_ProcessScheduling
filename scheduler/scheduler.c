@@ -8,6 +8,12 @@
 #include <time.h>
 #include "scheduler.h"
 
+typedef struct
+{
+    unsigned long long total;
+    unsigned long long idle;
+} CPUStats;
+
 // Creates the processes
 pid_t create_process(void (*workload)(void)) {
     fflush(stdout);
@@ -175,8 +181,76 @@ int execute_quantum(PCB *process, int quantum) {
 
 
 
-int schedule_round_robin(PCB processes[], int count, int quantum)
-{
+static int read_cpu_stats(CPUStats *stats) {
+    FILE *file = fopen("/proc/stat", "r");
+
+    if (file == NULL) {
+        perror("Failed to open /proc/stat");
+        return -1;
+    }
+
+    unsigned long long user, nice, system, idle;
+    unsigned long long iowait, irq, softirq, steal;
+
+    int result = fscanf(file, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", &user, &nice, &system, &idle, &iowait, &irq, &softirq, &steal );
+
+    fclose(file);
+
+    if (result != 8) {
+        fprintf(stderr, "Failed to read CPU statistics\n");
+        return -1;
+    }
+
+    stats->idle = idle + iowait;
+
+    stats->total = user + nice + system + idle + iowait + irq + softirq + steal;
+
+    return 0;
+}
+
+
+
+
+static double calculate_cpu_utilization( CPUStats before, CPUStats after) {
+    if (after.total <= before.total || after.idle < before.idle) {
+        return -1.0;
+    }
+
+    unsigned long long total_diff = after.total - before.total;
+
+    unsigned long long idle_diff = after.idle - before.idle;
+
+    if (idle_diff > total_diff) {
+        return -1.0;
+    }
+
+    return (1.0 - (double)idle_diff / total_diff) * 100.0;
+}
+
+
+
+
+static int adjust_quantum(int quantum, double utilization) {
+    if (utilization < 0 || utilization > 100) {
+        return quantum;
+    }
+
+    if (utilization < 40.0) {
+        quantum = (int)(quantum * 1.2);
+    }
+    else if (utilization > 80.0) {
+        quantum = (int)(quantum * 0.8);
+    }
+
+    if (quantum < 1) {
+        quantum = 1;
+    }
+
+    return quantum;
+}
+
+
+int schedule_round_robin(PCB processes[], int count, int quantum) {
     int remaining = 0;
     int io_owner = -1;
 
@@ -186,6 +260,8 @@ int schedule_round_robin(PCB processes[], int count, int quantum)
             remaining++;
         }
     }
+
+    
 
     // Continue until all processes terminate
     while (remaining > 0) {
@@ -206,7 +282,30 @@ int schedule_round_robin(PCB processes[], int count, int quantum)
             }
 
             // Execute one quantum
-            int result = execute_quantum(&processes[i],quantum);
+            CPUStats before, after;
+            int read_before = read_cpu_stats(&before);
+            int result = execute_quantum(&processes[i], quantum);
+
+            if (result == 0 && read_before == 0) {
+
+                if (read_cpu_stats(&after) == 0) {
+
+                    double utilization = calculate_cpu_utilization(before, after);
+
+                    
+                    if (utilization >= 0) {
+                        int next_quantum = adjust_quantum(quantum, utilization);
+
+                        printf("[CPU] System utilization: %.2f%% | "
+                            "Current quantum: %d ms | "
+                            "Proposed quantum: %d ms\n",
+                            utilization, quantum, next_quantum);
+                    }
+
+                }
+                
+            }
+
 
             if (result < 0){
                 return -1;
@@ -229,6 +328,101 @@ int schedule_round_robin(PCB processes[], int count, int quantum)
 
     return 0;
 }
+
+
+
+
+// Function for DQTS
+
+int schedule_dqts(PCB processes[], int count, int quantum) {
+    int remaining = 0;
+    int io_owner = -1;
+
+    for (int i = 0; i < count; i++) {
+        if (processes[i].state == READY) {
+            remaining++;
+        }
+    }
+
+    while (remaining > 0) {
+        for (int i = 0; i < count; i++) {
+
+            if (processes[i].state != READY) {
+                continue;
+            }
+
+            // Coordinate terminal input ownership
+            if (processes[i].type == IO_BOUND || processes[i].type == MIXED) {
+                
+                if (io_owner == -1) {
+                    io_owner = i;
+                }
+
+                if (io_owner != i) {
+                    continue;
+                }
+            }
+
+            // Measure initial CPU statistics
+            CPUStats before, after;
+            int read_before = read_cpu_stats(&before);
+
+            // Execute the current quantum
+            int result = execute_quantum(&processes[i], quantum);
+
+            if (result == -1) {
+                return -1;
+            }
+
+            // Process terminated
+            if (result == 1) {
+                remaining--;
+
+                printf("\n%s terminated.\n", processes[i].name);
+
+                if (io_owner == i) {
+                    io_owner = -1;
+                }
+
+                continue;
+            }
+
+            // Quantum expired
+            if (result == 0 && read_before == 0) {
+                if (read_cpu_stats(&after) == 0) {
+                    double utilization =
+                        calculate_cpu_utilization(before, after);
+
+                    if (utilization >= 0) {
+                        int previous_quantum = quantum;
+
+                        quantum = adjust_quantum( quantum, utilization );
+
+                        printf(
+                            "[DQTS] CPU: %.2f%% | "
+                            "Previous: %d ms | "
+                            "Current: %d ms | "
+                            "Adjustment: %+d ms\n",
+                            utilization,
+                            previous_quantum,
+                            quantum,
+                            quantum - previous_quantum
+                        );
+                    }
+                }
+            }
+
+        }
+    }
+
+    
+    return 0;
+}
+
+
+
+
+
 
 
 
