@@ -6,6 +6,7 @@
 #include <sys/wait.h>
 #include <errno.h>
 #include <time.h>
+#include <sys/resource.h>
 #include "scheduler.h"
 
 typedef struct
@@ -73,6 +74,7 @@ void initialize_process(
     process->state = NEW;
     process->priority = priority;
     process->workload = workload;
+    process->burst_time = 0.0;
 
 }
 
@@ -93,42 +95,82 @@ int resume_process(PCB *process) {
     return 0;
 }
 
+static double get_process_cpu_time(pid_t pid) {
+    clockid_t clock_id;
+    struct timespec cpu_time;
+
+    if (clock_getcpuclockid(pid, &clock_id) != 0)
+    {
+        return -1.0;
+    }
+
+    if (clock_gettime(clock_id, &cpu_time) == -1)
+    {
+        return -1.0;
+    }
+
+    return cpu_time.tv_sec * 1000.0 + cpu_time.tv_nsec / 1000000.0;
+}
+
+static double get_final_cpu_time(struct rusage *usage)
+{
+    double user_time =
+        usage->ru_utime.tv_sec * 1000.0 +
+        usage->ru_utime.tv_usec / 1000.0;
+
+    double system_time =
+        usage->ru_stime.tv_sec * 1000.0 +
+        usage->ru_stime.tv_usec / 1000.0;
+
+    return user_time + system_time;
+}
+
 
 // Function to suspend the process
-int suspend_process(PCB *process){
-    if(process->pid <= 0 || process->state != RUNNING) {
+
+int suspend_process(PCB *process)
+{
+    if (process->pid <= 0 || process->state != RUNNING) {
         return -1;
     }
 
-    if(kill(process->pid, SIGSTOP) == -1){
-        perror("Failed to suspend the process");
+    if (kill(process->pid, SIGSTOP) == -1 && errno != ESRCH) {
         return -1;
     }
 
     int status;
     pid_t result;
+    struct rusage usage;
 
     do {
-        result = waitpid(process->pid, &status, WUNTRACED);
-    } while(result < 0 && errno == EINTR);
+        result = wait4(process->pid, &status, WUNTRACED, &usage );
+    } while (result == -1 && errno == EINTR);
 
-    if(result < 0) {
-        perror("waitpid failed");
+    if (result == -1) {
         return -1;
     }
 
-    if(WIFSTOPPED(status)){
+    if (WIFSTOPPED(status)) {
+        double cpu_time = get_process_cpu_time(process->pid);
+
+        if (cpu_time >= 0) {
+            process->burst_time = cpu_time;
+        }
+
         process->state = READY;
         return 0;
     }
 
-    if (WIFSTOPPED(status) || WIFSIGNALED(status)){
+    if (WIFEXITED(status) || WIFSIGNALED(status)) {
+        process->burst_time = get_final_cpu_time(&usage);
+
         process->state = TERMINATED;
         return 1;
     }
 
     return -1;
 }
+
 
 
 static double current_time_ms(void) {
@@ -154,19 +196,25 @@ int execute_quantum(PCB *process, int quantum) {
 
     int status;
     pid_t result;
+    struct rusage usage;
 
     while(current_time_ms() - start < quantum) {
-        result = waitpid(process->pid, &status, WNOHANG);
+        result = wait4(process->pid, &status, WNOHANG, &usage);
 
         if(result > 0){
-            process->state = TERMINATED;
-            return 1;
+            if (WIFEXITED(status) || WIFSIGNALED(status)) {
+                process->burst_time =
+                    get_final_cpu_time(&usage);
+
+                process->state = TERMINATED;
+                return 1;
+            }
         }
 
-        if(result < 0) {
+        if(result <= 0) {
             if(errno == EINTR) continue;
 
-            perror("waitpid failed");
+            perror("wait4 failed");
             return -1;
         }
 
@@ -230,24 +278,37 @@ static double calculate_cpu_utilization( CPUStats before, CPUStats after) {
 
 
 
+
 static int adjust_quantum(int quantum, double utilization) {
-    if (utilization < 0 || utilization > 100) {
+    // Validate CPU utilization
+    if (utilization < 0 || utilization > 100)
+    {
         return quantum;
     }
 
-    if (utilization < 40.0) {
+    // Adjust quantum based on CPU utilization
+    if (utilization < 40.0)
+    {
         quantum = (int)(quantum * 1.2);
     }
-    else if (utilization > 80.0) {
+    else if (utilization > 80.0)
+    {
         quantum = (int)(quantum * 0.8);
     }
 
-    if (quantum < 1) {
-        quantum = 1;
+    // Enforce quantum limits
+    if (quantum > MAX_QUANTUM)
+    {
+        quantum = MAX_QUANTUM;
+    }
+    else if (quantum < MIN_QUANTUM)
+    {
+        quantum = MIN_QUANTUM;
     }
 
     return quantum;
 }
+
 
 
 int schedule_round_robin(PCB processes[], int count, int quantum) {

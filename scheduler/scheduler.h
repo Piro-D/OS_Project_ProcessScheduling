@@ -2,6 +2,8 @@
 #define SCHEDULER_H
 
 #define INITIAL_QUANTUM 100
+#define MIN_QUANTUM 50
+#define MAX_QUANTUM 1000
 
 #include <sys/types.h>
 
@@ -36,6 +38,8 @@ typedef struct
     ProcessState state;
     int priority;
     void (*workload)(void);
+
+    double burst_time;
 } PCB;
 
 
