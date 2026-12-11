@@ -1,0 +1,18 @@
+
+========================================
+CPU Scheduling Monitor
+========================================
+Algorithm       : DQTS
+Previous Quantum: 1000 ms
+Current Quantum : 1000 ms
+CPU Utilization : N/A
+Adjustment      : +0 ms
+
+Process                  Type         CPU Time(ms) State        Last Observed  
+------------------------------------------------------------------------------
+Prime Calculator         CPU-bound         3909.04 TERMINATED   TERMINATED     
+Matrix Calculator        CPU-bound        17765.78 TERMINATED   TERMINATED     
+Data Entry               I/O-bound            1.54 TERMINATED   TERMINATED     
+Inventory Management     I/O-bound            2.44 TERMINATED   TERMINATED     
+Statistical Calculator   Mixed                5.29 TERMINATED   TERMINATED     
+========================================

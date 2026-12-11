@@ -75,6 +75,7 @@ void initialize_process(
     process->priority = priority;
     process->workload = workload;
     process->burst_time = 0.0;
+    process->linux_state = '?';
 
 }
 
@@ -178,13 +179,41 @@ static double current_time_ms(void) {
 
     clock_gettime(CLOCK_MONOTONIC, &time);
 
-    return time.tv_sec * 1000.0 + time.tv_sec / 1000000.0;
+    return time.tv_sec * 1000.0 + time.tv_nsec / 1000000.0;
+}
+
+
+
+static char get_process_state(pid_t pid)
+{
+    char path[64];
+    char line[256];
+    char state = '?';
+
+    snprintf(path, sizeof(path),
+             "/proc/%d/status", (int)pid);
+
+    FILE *file = fopen(path, "r");
+
+    if (file == NULL) {
+        return '?';
+    }
+
+    while (fgets(line, sizeof(line), file) != NULL) {
+        if (sscanf(line, "State: %c", &state) == 1) {
+            break;
+        }
+    }
+
+    fclose(file);
+
+    return state;
 }
 
 
 
 int execute_quantum(PCB *process, int quantum) {
-    if (quantum < 0) {
+    if (quantum <= 0) {
         return -1;
     }
 
@@ -211,7 +240,7 @@ int execute_quantum(PCB *process, int quantum) {
             }
         }
 
-        if(result <= 0) {
+        if(result < 0) {
             if(errno == EINTR) continue;
 
             perror("wait4 failed");
@@ -222,6 +251,9 @@ int execute_quantum(PCB *process, int quantum) {
         nanosleep(&delay, NULL);
 
     }
+
+
+    process->linux_state = get_process_state(process->pid);
 
     return suspend_process(process);
 }
@@ -311,6 +343,150 @@ static int adjust_quantum(int quantum, double utilization) {
 
 
 
+static const char *get_linux_state_name(char state)
+{
+    switch (state)
+    {
+        case 'R':
+            return "RUNNABLE";
+
+        case 'S':
+            return "SLEEPING";
+
+        case 'D':
+            return "BLOCKED";
+
+        case 'T':
+            return "STOPPED";
+
+        case 'Z':
+            return "ZOMBIE";
+
+        default:
+            return "UNKNOWN";
+    }
+}
+
+
+static const char *get_state_name(ProcessState state) {
+    switch (state) {
+        case NEW:
+            return "NEW";
+
+        case READY:
+            return "READY";
+
+        case RUNNING:
+            return "RUNNING";
+
+        case BLOCKED:
+            return "BLOCKED";
+
+        case TERMINATED:
+            return "TERMINATED";
+
+        default:
+            return "UNKNOWN";
+    }
+}
+
+static const char *get_process_type_name(ProcessType type)
+{
+    switch (type) {
+        case CPU_BOUND:
+            return "CPU-bound";
+
+        case IO_BOUND:
+            return "I/O-bound";
+
+        case MIXED:
+            return "Mixed";
+
+        default:
+            return "UNKNOWN";
+    }
+}
+
+
+
+
+static void display_monitor(
+    PCB processes[],
+    int count,
+    const char *algorithm,
+    int previous_quantum,
+    int current_quantum,
+    double utilization)
+{
+    FILE *file = fopen("monitor.tmp", "w");
+
+    if (file == NULL) {
+        perror("Failed to open monitor file");
+        return;
+    }
+
+    fprintf(file, "\n");
+    fprintf(file, "========================================\n");
+    fprintf(file, "CPU Scheduling Monitor\n");
+    fprintf(file, "========================================\n");
+
+    fprintf(file, "Algorithm       : %s\n", algorithm);
+    fprintf(file, "Previous Quantum: %d ms\n", previous_quantum);
+    fprintf(file, "Current Quantum : %d ms\n", current_quantum);
+
+    if (utilization >= 0) {
+        fprintf(file, "CPU Utilization : %.2f%%\n", utilization);
+    }
+    else {
+        fprintf(file, "CPU Utilization : N/A\n");
+    }
+
+    fprintf(file, "Adjustment      : %+d ms\n",
+            current_quantum - previous_quantum);
+
+    fprintf(file, "\n");
+
+    fprintf(file, "%-24s %-12s %12s %-12s %-15s\n",
+            "Process",
+            "Type",
+            "CPU Time(ms)",
+            "State",
+            "Last Observed");
+
+    fprintf(file, "----------------------------------------"
+                  "--------------------------------------\n");
+
+    for (int i = 0; i < count; i++) {
+        fprintf(file, "%-24s %-12s %12.2f %-12s %-15s\n",
+                processes[i].name,
+                get_process_type_name(processes[i].type),
+                processes[i].burst_time,
+                get_state_name(processes[i].state),
+                processes[i].state == TERMINATED
+                    ? "TERMINATED"
+                    : get_linux_state_name(
+                        processes[i].linux_state
+                    ));
+    }
+
+    fprintf(file, "========================================\n");
+
+    if (fclose(file) != 0) {
+        perror("Failed to close monitor file");
+        return;
+    }
+
+    if (rename("monitor.tmp", "monitor.txt") != 0) {
+        perror("Failed to update monitor file");
+    }
+}
+
+
+
+
+
+
+
 int schedule_round_robin(PCB processes[], int count, int quantum) {
     int remaining = 0;
     int io_owner = -1;
@@ -322,17 +498,28 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
         }
     }
 
-    
+    // Display initial process table
+    display_monitor(
+        processes,
+        count,
+        "Round Robin",
+        quantum,
+        quantum,
+        -1.0
+    );
 
     // Continue until all processes terminate
     while (remaining > 0) {
         for (int i = 0; i < count; i++) {
+
             if (processes[i].state != READY) {
                 continue;
             }
 
             // Coordinate interactive processes
-            if (processes[i].type == IO_BOUND ||processes[i].type == MIXED) {
+            if (processes[i].type == IO_BOUND ||
+                processes[i].type == MIXED) {
+
                 if (io_owner == -1) {
                     io_owner = i;
                 }
@@ -344,32 +531,23 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
 
             // Execute one quantum
             CPUStats before, after;
+            double utilization = -1.0;
+
             int read_before = read_cpu_stats(&before);
             int result = execute_quantum(&processes[i], quantum);
 
-            if (result == 0 && read_before == 0) {
-
-                if (read_cpu_stats(&after) == 0) {
-
-                    double utilization = calculate_cpu_utilization(before, after);
-
-                    
-                    if (utilization >= 0) {
-                        int next_quantum = adjust_quantum(quantum, utilization);
-
-                        printf("[CPU] System utilization: %.2f%% | "
-                            "Current quantum: %d ms | "
-                            "Proposed quantum: %d ms\n",
-                            utilization, quantum, next_quantum);
-                    }
-
-                }
-                
+            // Handle execution errors
+            if (result < 0) {
+                return -1;
             }
 
-
-            if (result < 0){
-                return -1;
+            // Calculate CPU utilization
+            if (result == 0 && read_before == 0) {
+                if (read_cpu_stats(&after) == 0) {
+                    utilization = calculate_cpu_utilization(
+                        before, after
+                    );
+                }
             }
 
             // Process has terminated
@@ -384,6 +562,16 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
                     io_owner = -1;
                 }
             }
+
+            // Update monitoring dashboard
+            display_monitor(
+                processes,
+                count,
+                "Round Robin",
+                quantum,
+                quantum,
+                utilization
+            );
         }
     }
 
@@ -392,19 +580,28 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
 
 
 
-
-// Function for DQTS
-
 int schedule_dqts(PCB processes[], int count, int quantum) {
     int remaining = 0;
     int io_owner = -1;
 
+    // Count successfully created processes
     for (int i = 0; i < count; i++) {
         if (processes[i].state == READY) {
             remaining++;
         }
     }
 
+    // Display initial process table
+    display_monitor(
+        processes,
+        count,
+        "DQTS",
+        quantum,
+        quantum,
+        -1.0
+    );
+
+    // Continue until all processes terminate
     while (remaining > 0) {
         for (int i = 0; i < count; i++) {
 
@@ -413,8 +610,9 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
             }
 
             // Coordinate terminal input ownership
-            if (processes[i].type == IO_BOUND || processes[i].type == MIXED) {
-                
+            if (processes[i].type == IO_BOUND ||
+                processes[i].type == MIXED) {
+
                 if (io_owner == -1) {
                     io_owner = i;
                 }
@@ -426,65 +624,60 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
 
             // Measure initial CPU statistics
             CPUStats before, after;
+            double utilization = -1.0;
+            int previous_quantum = quantum;
+
             int read_before = read_cpu_stats(&before);
 
             // Execute the current quantum
             int result = execute_quantum(&processes[i], quantum);
 
-            if (result == -1) {
+            // Handle execution errors
+            if (result < 0) {
                 return -1;
-            }
-
-            // Process terminated
-            if (result == 1) {
-                remaining--;
-
-                printf("\n%s terminated.\n", processes[i].name);
-
-                if (io_owner == i) {
-                    io_owner = -1;
-                }
-
-                continue;
             }
 
             // Quantum expired
             if (result == 0 && read_before == 0) {
                 if (read_cpu_stats(&after) == 0) {
-                    double utilization =
-                        calculate_cpu_utilization(before, after);
 
+                    utilization = calculate_cpu_utilization(
+                        before, after
+                    );
+
+                    // Adjust quantum for the next process
                     if (utilization >= 0) {
-                        int previous_quantum = quantum;
-
-                        quantum = adjust_quantum( quantum, utilization );
-
-                        printf(
-                            "[DQTS] CPU: %.2f%% | "
-                            "Previous: %d ms | "
-                            "Current: %d ms | "
-                            "Adjustment: %+d ms\n",
-                            utilization,
-                            previous_quantum,
-                            quantum,
-                            quantum - previous_quantum
+                        quantum = adjust_quantum(
+                            quantum, utilization
                         );
                     }
                 }
             }
 
+            // Process has terminated
+            if (result == 1) {
+                remaining--;
+
+                printf("\n%s terminated.\n",
+                       processes[i].name);
+
+                // Release terminal input ownership
+                if (io_owner == i) {
+                    io_owner = -1;
+                }
+            }
+
+            // Update monitoring dashboard
+            display_monitor(
+                processes,
+                count,
+                "DQTS",
+                previous_quantum,
+                quantum,
+                utilization
+            );
         }
     }
 
-    
     return 0;
 }
-
-
-
-
-
-
-
-
-

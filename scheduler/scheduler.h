@@ -40,6 +40,7 @@ typedef struct
     void (*workload)(void);
 
     double burst_time;
+    char linux_state;
 } PCB;
 
 
