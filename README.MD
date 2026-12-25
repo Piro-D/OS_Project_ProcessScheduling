@@ -22,6 +22,7 @@ The scheduler/ directory is divided into four modules based on their purpose:
 
 Note : the header files are used to declare the functions and types needed by other files
 
+
 ## How to run the Makefile
 1. type 'make' to compile
 2. type './OS_Project' to run the compiled program
@@ -38,7 +39,6 @@ Note : the header files are used to declare the functions and types needed by ot
 7. Make the baseline round robin scheduling algorithm 'done'
 8. Implement the Dynammic Time Quantum System 'done'
 9. Realtime scheduling display 'done'
-10. Evaluation of the 2 scheduling algorithms
 
 Note: I added a min and max limit to the DQTS quantum, since it may reach too high of a quantum when CPU Utilization is consistently low
 

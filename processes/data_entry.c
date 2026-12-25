@@ -4,11 +4,13 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include "processes.h"
+#include "../scheduler/process.h"
 
 void data_entry(void)
 {
     char name[50];
     int score;
+    int input_result;
 
     printf("Data Entry started. PID: %d\n", getpid());
 
@@ -35,7 +37,10 @@ void data_entry(void)
         printf("Enter student name: ");
         fflush(stdout);
 
-        if (scanf(" %49[^\n]", name) != 1)
+        begin_input();
+        input_result = scanf(" %49[^\n]", name);
+        end_input();
+        if (input_result != 1)
         {
             fclose(file);
             return;
@@ -44,7 +49,10 @@ void data_entry(void)
         printf("Enter student score: ");
         fflush(stdout);
 
-        if (scanf("%d", &score) != 1)
+        begin_input();
+        input_result = scanf("%d", &score);
+        end_input();
+        if (input_result != 1)
         {
             fclose(file);
             return;

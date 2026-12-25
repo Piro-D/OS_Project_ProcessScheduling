@@ -1,7 +1,23 @@
 #include <stdio.h>
+#include <time.h>
 #include "scheduler.h"
 #include "cpu_stats.h"
 #include "monitor.h"
+
+// Check for children stopped by end_input(), even when no process is ready.
+static int refresh_input_states(PCB processes[], int count, int *io_owner)
+{
+    int remaining = 0;
+    for (int i = 0; i < count; i++) {
+        if (processes[i].state == NEW || processes[i].state == TERMINATED) continue;
+        if (update_input_state(&processes[i]) < 0) return -1;
+        if (processes[i].state != TERMINATED) remaining++;
+    }
+    if (*io_owner >= 0 && processes[*io_owner].state == TERMINATED) {
+        *io_owner = -1;
+    }
+    return remaining;
+}
 
 // Adjusts the quantum based on CPU utilization and enforces its limits.
 static int adjust_quantum(int quantum, double utilization) {
@@ -39,10 +55,11 @@ static int adjust_quantum(int quantum, double utilization) {
 int schedule_round_robin(PCB processes[], int count, int quantum) {
     int remaining = 0;
     int io_owner = -1;
+    double utilization = -1.0;
 
     // Count successfully created processes
     for (int i = 0; i < count; i++) {
-        if (processes[i].state == READY) {
+        if (processes[i].state == READY || processes[i].state == BLOCKED) {
             remaining++;
         }
     }
@@ -54,11 +71,14 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
         "Round Robin",
         quantum,
         quantum,
-        -1.0
+        utilization
     );
 
     // Continue until all processes terminate
     while (remaining > 0) {
+        remaining = refresh_input_states(processes, count, &io_owner);
+        if (remaining < 0) return -1;
+        int ran_process = 0;
         for (int i = 0; i < count; i++) {
 
             if (processes[i].state != READY) {
@@ -79,8 +99,8 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
             }
 
             // Execute one quantum
+            ran_process = 1;
             CPUStats before, after;
-            double utilization = -1.0;
 
             int read_before = read_cpu_stats(&before);
 
@@ -95,7 +115,7 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
                 "Round Robin",
                 quantum,
                 quantum,
-                -1.0
+                utilization
             );
 
             int result = execute_quantum(&processes[i], quantum);
@@ -108,9 +128,10 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
             // Calculate CPU utilization
             if (result == 0 && read_before == 0) {
                 if (read_cpu_stats(&after) == 0) {
-                    utilization = calculate_cpu_utilization(
+                    double measured = calculate_cpu_utilization(
                         before, after
                     );
+                    if (measured >= 0) utilization = measured;
                 }
             }
 
@@ -137,6 +158,13 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
                 utilization
             );
         }
+        if (!ran_process) {
+            display_monitor(processes, count, "Round Robin", quantum, quantum, utilization);
+            if (remaining > 0) {
+                struct timespec delay = {0, 10000000L};
+                nanosleep(&delay, NULL);
+            }
+        }
     }
 
     return 0;
@@ -148,10 +176,12 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
 int schedule_dqts(PCB processes[], int count, int quantum) {
     int remaining = 0;
     int io_owner = -1;
+    double utilization = -1.0;
+    int previous_quantum = quantum;
 
     // Count successfully created processes
     for (int i = 0; i < count; i++) {
-        if (processes[i].state == READY) {
+        if (processes[i].state == READY || processes[i].state == BLOCKED) {
             remaining++;
         }
     }
@@ -163,11 +193,14 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
         "DQTS",
         quantum,
         quantum,
-        -1.0
+        utilization
     );
 
     // Continue until all processes terminate
     while (remaining > 0) {
+        remaining = refresh_input_states(processes, count, &io_owner);
+        if (remaining < 0) return -1;
+        int ran_process = 0;
         for (int i = 0; i < count; i++) {
 
             if (processes[i].state != READY) {
@@ -188,9 +221,8 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
             }
 
             // Measure initial CPU statistics
+            ran_process = 1;
             CPUStats before, after;
-            double utilization = -1.0;
-            int previous_quantum = quantum;
 
             int read_before = read_cpu_stats(&before);
 
@@ -205,7 +237,7 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
                 "DQTS",
                 previous_quantum,
                 quantum,
-                -1.0
+                utilization
             );
 
             // Execute the current quantum
@@ -220,14 +252,16 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
             if (result == 0 && read_before == 0) {
                 if (read_cpu_stats(&after) == 0) {
 
-                    utilization = calculate_cpu_utilization(
+                    double measured = calculate_cpu_utilization(
                         before, after
                     );
 
                     // Adjust quantum for the next process
-                    if (utilization >= 0) {
+                    if (measured >= 0) {
+                        utilization = measured;
+                        previous_quantum = quantum;
                         quantum = adjust_quantum(
-                            quantum, utilization
+                            quantum, measured
                         );
                     }
                 }
@@ -255,6 +289,13 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
                 quantum,
                 utilization
             );
+        }
+        if (!ran_process) {
+            display_monitor(processes, count, "DQTS", previous_quantum, quantum, utilization);
+            if (remaining > 0) {
+                struct timespec delay = {0, 10000000L};
+                nanosleep(&delay, NULL);
+            }
         }
     }
 

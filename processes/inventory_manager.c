@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include "processes.h"
+#include "../scheduler/process.h"
 
 void inventory_management(void)
 {
@@ -11,6 +12,7 @@ void inventory_management(void)
     int quantity;
     double price;
     double total_value = 0;
+    int input_result;
 
     printf("Inventory Management started. PID: %d\n", getpid());
 
@@ -37,7 +39,10 @@ void inventory_management(void)
         printf("Enter product name: ");
         fflush(stdout);
 
-        if (scanf(" %49[^\n]", product) != 1)
+        begin_input();
+        input_result = scanf(" %49[^\n]", product);
+        end_input();
+        if (input_result != 1)
         {
             fclose(file);
             return;
@@ -46,7 +51,10 @@ void inventory_management(void)
         printf("Enter quantity: ");
         fflush(stdout);
 
-        if (scanf("%d", &quantity) != 1 || quantity < 0)
+        begin_input();
+        input_result = scanf("%d", &quantity);
+        end_input();
+        if (input_result != 1 || quantity < 0)
         {
             printf("Invalid quantity.\n");
             fclose(file);
@@ -56,7 +64,10 @@ void inventory_management(void)
         printf("Enter unit price: ");
         fflush(stdout);
 
-        if (scanf("%lf", &price) != 1 || price < 0)
+        begin_input();
+        input_result = scanf("%lf", &price);
+        end_input();
+        if (input_result != 1 || price < 0)
         {
             printf("Invalid price.\n");
             fclose(file);

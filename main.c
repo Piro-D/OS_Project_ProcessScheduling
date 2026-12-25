@@ -94,7 +94,7 @@ int main(void)
     // Create all child processes in a suspended state
     for (int i = 0; i < PROCESS_COUNT; i++)
     {
-        processes[i].pid = create_process(processes[i].workload);
+        processes[i].pid = create_process(&processes[i]);
 
         if (processes[i].pid < 0) {
             failed = 1;
@@ -177,6 +177,7 @@ int main(void)
                     processes[i].state = TERMINATED;
                 }
             }
+            release_input_state(&processes[i]);
         }
         
         printf("\nProcess management encountered an error.\n");

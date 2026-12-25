@@ -1,32 +1,6 @@
 #include <stdio.h>
 #include "monitor.h"
 
-// Returns a display name for a Linux process state.
-static const char *get_linux_state_name(char state)
-{
-    switch (state)
-    {
-        case 'R':
-            return "RUNNABLE";
-
-        case 'S':
-            return "SLEEPING";
-
-        case 'D':
-            return "BLOCKED";
-
-        case 'T':
-            return "STOPPED";
-
-        case 'Z':
-            return "ZOMBIE";
-
-        default:
-            return "UNKNOWN";
-    }
-}
-
-
 // Returns a display name for a scheduler process state.
 static const char *get_state_name(ProcessState state) {
     switch (state) {
@@ -103,19 +77,16 @@ void display_monitor(PCB processes[],int count,const char *algorithm,int previou
     fprintf(file, "\n");
 
 
-    fprintf(file, "%-24s %-12s %12s %-12s %-15s\n", "Process", "Type", "CPU Time(ms)", "State", "Last Observed");
-    fprintf(file, "------------------------------------------------------------------------------\n");
+    fprintf(file, "%-24s %-12s %12s %-12s\n", "Process", "Type", "CPU Time(ms)", "State");
+    fprintf(file, "---------------------------------------------------------------\n");
 
     for (int i = 0; i < count; i++) {
         
-        fprintf(file, "%-24s %-12s %12.2f %-12s %-15s\n", 
+        fprintf(file, "%-24s %-12s %12.2f %-12s\n",
             processes[i].name, // The name of the process
             get_process_type_name(processes[i].type),  // The type of process it is
             processes[i].burst_time,  // The CPU burst time of the process
-            get_state_name(processes[i].state), // 
-            processes[i].state == TERMINATED
-                ? "TERMINATED"
-                : get_linux_state_name(processes[i].linux_state)
+            get_state_name(processes[i].state)
         );
 
     }

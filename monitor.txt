@@ -2,16 +2,16 @@
 ============================
 CPU Scheduling Monitor
 ============================
-Algorithm       : DQTS
-Previous Quantum: 1000 ms
-Current Quantum : 1000 ms
-CPU Utilization : N/A
+Algorithm       : Round Robin
+Previous Quantum: 100 ms
+Current Quantum : 100 ms
+CPU Utilization : 51.67%
 Adjustment      : +0 ms
 
-Process                  Type         CPU Time(ms) State        Last Observed  
-------------------------------------------------------------------------------
-Prime Calculator         CPU-bound         3855.11 TERMINATED   TERMINATED     
-Matrix Calculator        CPU-bound         9261.85 RUNNING      RUNNABLE       
-Data Entry               I/O-bound            1.17 TERMINATED   TERMINATED     
-Inventory Management     I/O-bound            0.67 READY        SLEEPING       
-Statistical Calculator   Mixed                0.00 READY        UNKNOWN        
+Process                  Type         CPU Time(ms) State       
+---------------------------------------------------------------
+Prime Calculator         CPU-bound         4065.21 RUNNING     
+Matrix Calculator        CPU-bound         4095.21 READY       
+Data Entry               I/O-bound            0.34 BLOCKED     
+Inventory Management     I/O-bound            0.00 READY       
+Statistical Calculator   Mixed                0.00 READY       

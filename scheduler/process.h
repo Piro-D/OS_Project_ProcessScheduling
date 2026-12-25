@@ -3,16 +3,12 @@
 
 #include <sys/types.h>
 
-// Helper Function to create new processes
-pid_t create_process(void (*workload)(void));
-
-
 // The states for the processes
 typedef enum{
     NEW,
     READY,
     RUNNING,
-    BLOCKED,
+    BLOCKED, // Waiting for input; not eligible for a CPU turn.
     TERMINATED
 } ProcessState;
 
@@ -36,9 +32,19 @@ typedef struct
     void (*workload)(void);
 
     double burst_time;
-    char linux_state;
+    volatile int *input_waiting; // Shared with the child: 1 while reading input.
 } PCB;
 
+pid_t create_process(PCB *process);
+
+// Workloads call these immediately before and after an ordinary scanf().
+void begin_input(void);
+void end_input(void);
+
+// Check whether a blocked child has stopped after completing input.
+int update_input_state(PCB *process);
+
+void release_input_state(PCB *process);
 
 
 
@@ -57,7 +63,7 @@ int resume_process(PCB *process);
 // Function to suspend process
 int suspend_process(PCB *process);
 
-// Runs an already resumed process for the allocated quantum.
+// Returns -1 on error, 0 on quantum expiry, 1 on exit, 2 on an input yield.
 int execute_quantum(PCB *process, int quantum);
 
 #endif

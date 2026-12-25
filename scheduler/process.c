@@ -6,22 +6,77 @@
 #include <errno.h>
 #include <time.h>
 #include <sys/resource.h>
+#include <sys/mman.h>
 #include "process.h"
 
+// Each child uses its own shared flag, allocated before fork().
+static volatile int *child_input_waiting;
+static double get_final_cpu_time(struct rusage *usage);
+
+void begin_input(void)
+{
+    *child_input_waiting = 1;
+}
+
+void end_input(void)
+{
+    *child_input_waiting = 0;
+    // Input is finished. Wait for the scheduler before continuing computation.
+    raise(SIGSTOP);
+}
+
+void release_input_state(PCB *process)
+{
+    if (process->input_waiting != NULL) {
+        munmap((void *)process->input_waiting, sizeof(int));
+        process->input_waiting = NULL;
+    }
+}
+
+int update_input_state(PCB *process)
+{
+    if (process->state != BLOCKED) return 0;
+
+    int status;
+    struct rusage usage;
+    pid_t result = wait4(process->pid, &status, WNOHANG | WUNTRACED, &usage);
+    if (result < 0) return errno == EINTR ? 0 : -1;
+    if (result > 0 && WIFSTOPPED(status)) {
+        // end_input() stopped the child; it can now wait for a CPU turn.
+        process->state = READY;
+    } else if (result > 0 && (WIFEXITED(status) || WIFSIGNALED(status))) {
+        process->burst_time = get_final_cpu_time(&usage);
+        process->state = TERMINATED;
+        release_input_state(process);
+    }
+    return 0;
+}
+
 // Creates a child process and waits for it to stop before running its workload.
-pid_t create_process(void (*workload)(void)) {
+pid_t create_process(PCB *process) {
+    process->input_waiting = mmap(NULL, sizeof(int), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    
+    if (process->input_waiting == MAP_FAILED) {
+        process->input_waiting = NULL;
+        perror("Shared input flag failed");
+        return -1;
+    }
+
+    *process->input_waiting = 0;
     fflush(stdout);
     pid_t pid = fork();
 
     if (pid < 0) {
+        release_input_state(process);
         perror("Fork failed");
         return -1;
     }
     else if (pid == 0) {
+        child_input_waiting = process->input_waiting;
         // The child process suspends itself
         raise(SIGSTOP);
         
-        workload();
+        process->workload();
         exit(0);
     }
 
@@ -36,12 +91,16 @@ pid_t create_process(void (*workload)(void)) {
 
     if(result < 0) {
         perror("waitpid failed");
+        kill(pid, SIGKILL);
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+        release_input_state(process);
         return -1;
     }
 
 
     if (!WIFSTOPPED(status)) {
         fprintf(stderr, "Child failed to suspend\n");
+        release_input_state(process);
         return -1;
     }
 
@@ -65,7 +124,7 @@ void initialize_process(PCB *process, const char *name, ProcessType type, int pr
     process->priority = priority;
     process->workload = workload;
     process->burst_time = 0.0;
-    process->linux_state = '?';
+    process->input_waiting = NULL;
 
 }
 
@@ -160,6 +219,7 @@ int suspend_process(PCB *process)
         process->burst_time = get_final_cpu_time(&usage);
 
         process->state = TERMINATED;
+        release_input_state(process);
         return 1;
     }
 
@@ -168,7 +228,7 @@ int suspend_process(PCB *process)
 
 
 
-// Returns the monotonic clock time in milliseconds.
+// Returns the clock time in milliseconds.
 static double current_time_ms(void) {
     struct timespec time;
 
@@ -176,37 +236,6 @@ static double current_time_ms(void) {
 
     return time.tv_sec * 1000.0 + time.tv_nsec / 1000000.0;
 }
-
-
-
-// Reads the Linux process state from /proc.
-static char get_process_state(pid_t pid)
-{
-    char path[64];
-    char line[256];
-    char state = '?';
-
-    snprintf(path, sizeof(path),
-             "/proc/%d/status", (int)pid);
-
-    FILE *file = fopen(path, "r");
-
-    if (file == NULL) {
-        return '?';
-    }
-
-    while (fgets(line, sizeof(line), file) != NULL) {
-
-        if (sscanf(line, "State: %c", &state) == 1) {
-            break;
-        }
-    }
-
-    fclose(file);
-
-    return state;
-}
-
 
 
 // Runs an already resumed process until its quantum expires or it terminates.
@@ -224,15 +253,21 @@ int execute_quantum(PCB *process, int quantum) {
     struct rusage usage;
 
     while(current_time_ms() - start < quantum) {
-        result = wait4(process->pid, &status, WNOHANG, &usage);
+        result = wait4(process->pid, &status, WNOHANG | WUNTRACED, &usage);
 
         if(result > 0){
             if (WIFEXITED(status) || WIFSIGNALED(status)) {
-                process->burst_time =
-                    get_final_cpu_time(&usage);
+                process->burst_time = get_final_cpu_time(&usage);
 
                 process->state = TERMINATED;
+                release_input_state(process);
                 return 1;
+            }
+            if (WIFSTOPPED(status)) {
+                process->state = READY;
+                double cpu_time = get_process_cpu_time(process->pid);
+                if (cpu_time >= 0) process->burst_time = cpu_time;
+                return 2;
             }
         }
 
@@ -243,13 +278,27 @@ int execute_quantum(PCB *process, int quantum) {
             return -1;
         }
 
+        if (*process->input_waiting) {
+            process->state = BLOCKED;
+            double cpu_time = get_process_cpu_time(process->pid);
+            if (cpu_time >= 0) process->burst_time = cpu_time;
+            return 2;
+        }
+
         struct timespec delay = {0, 1000000L};
         nanosleep(&delay, NULL);
 
     }
 
 
-    process->linux_state = get_process_state(process->pid);
+    int result_code = suspend_process(process);
 
-    return suspend_process(process);
+    // If input began just before SIGSTOP, let the child complete its read.
+    if (result_code == 0 && *process->input_waiting) {
+        if (kill(process->pid, SIGCONT) < 0) return -1;
+        process->state = BLOCKED;
+        return 2;
+    }
+
+    return result_code;
 }

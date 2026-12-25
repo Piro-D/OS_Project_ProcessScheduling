@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include "processes.h"
+#include "../scheduler/process.h"
 
 void statistical_calculator(void)
 {
@@ -10,13 +11,17 @@ void statistical_calculator(void)
     int range;
     double sum = 0;
     double sum_squared = 0;
+    int input_result;
 
     printf("Statistical Calculator started. PID: %d\n", getpid());
 
     printf("Enter dataset size: ");
     fflush(stdout);
 
-    if (scanf("%d", &limit) != 1 ||
+    begin_input();
+    input_result = scanf("%d", &limit);
+    end_input();
+    if (input_result != 1 ||
         limit <= 0 || limit > 100000000)
     {
         printf("Invalid dataset size.\n");
@@ -26,7 +31,10 @@ void statistical_calculator(void)
     printf("Enter maximum dataset value: ");
     fflush(stdout);
 
-    if (scanf("%d", &range) != 1 ||
+    begin_input();
+    input_result = scanf("%d", &range);
+    end_input();
+    if (input_result != 1 ||
         range <= 0 || range > 1000000)
     {
         printf("Invalid maximum value.\n");
