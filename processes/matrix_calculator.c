@@ -5,6 +5,8 @@
 
 #define SIZE 1500
 
+// CPU Bound Process
+// Createstwo 1500x1500 matrix, and multiplies them
 void matrix_calculator(void)
 {
     static int A[SIZE][SIZE];
@@ -15,24 +17,19 @@ void matrix_calculator(void)
 
     printf("Matrix Calculator started. PID: %d\n", getpid());
 
-    // Initialize matrices
-    for (int i = 0; i < SIZE; i++)
-    {
-        for (int j = 0; j < SIZE; j++)
-        {
+    // Initialize the matrixes
+    for (int i = 0; i < SIZE; i++){
+        for (int j = 0; j < SIZE; j++){
             A[i][j] = (i + j) % 10;
             B[i][j] = (i * j) % 10;
             C[i][j] = 0;
         }
     }
 
-    // Perform matrix multiplication
-    for (int i = 0; i < SIZE; i++)
-    {
-        for (int j = 0; j < SIZE; j++)
-        {
-            for (int k = 0; k < SIZE; k++)
-            {
+    // Matrix multiplication part
+    for (int i = 0; i < SIZE; i++){
+        for (int j = 0; j < SIZE; j++){
+            for (int k = 0; k < SIZE; k++){
                 C[i][j] += A[i][k] * B[k][j];
             }
 

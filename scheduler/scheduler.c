@@ -200,6 +200,7 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
     while (remaining > 0) {
         remaining = refresh_input_states(processes, count, &io_owner);
         if (remaining < 0) return -1;
+        
         int ran_process = 0;
         for (int i = 0; i < count; i++) {
 

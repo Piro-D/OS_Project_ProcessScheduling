@@ -5,6 +5,10 @@
 #include "processes.h"
 #include "../scheduler/process.h"
 
+// Mixed process between CPU and IO bound
+// Ask for dataset size and maximum value, then generates that much random integers
+// It calculates the minimum, maximum, sum, mean, and variance
+
 void statistical_calculator(void)
 {
     int limit;
@@ -18,12 +22,12 @@ void statistical_calculator(void)
     printf("Enter dataset size: ");
     fflush(stdout);
 
+    // input 1
     begin_input();
     input_result = scanf("%d", &limit);
     end_input();
-    if (input_result != 1 ||
-        limit <= 0 || limit > 100000000)
-    {
+
+    if (input_result != 1 || limit <= 0 || limit > 100000000) {
         printf("Invalid dataset size.\n");
         return;
     }
@@ -31,44 +35,40 @@ void statistical_calculator(void)
     printf("Enter maximum dataset value: ");
     fflush(stdout);
 
+    // Input 2
     begin_input();
     input_result = scanf("%d", &range);
     end_input();
-    if (input_result != 1 ||
-        range <= 0 || range > 1000000)
-    {
+
+    if (input_result != 1 || range <= 0 || range > 1000000) {
         printf("Invalid maximum value.\n");
         return;
     }
 
-    // Fixed seed for reproducible datasets
-    srand(42);
 
+    srand(42);
     int minimum = range;
     int maximum = 0;
 
+    // start of actual calculation part
     printf("Calculating statistics...\n");
-
-    for (int i = 0; i < limit; i++)
-    {
+    for (int i = 0; i < limit; i++) {
         int value = rand() % range + 1;
 
         sum += value;
         sum_squared += (double)value * value;
 
-        if (value < minimum)
-        {
+        if (value < minimum){
             minimum = value;
         }
-
-        if (value > maximum)
-        {
+        if (value > maximum){
             maximum = value;
         }
     }
 
     double mean = sum / limit;
     double variance = (sum_squared / limit) - (mean * mean);
+
 
     printf("\nDataset size: %d\n", limit);
     printf("Minimum: %d\n", minimum);
