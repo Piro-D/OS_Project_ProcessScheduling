@@ -8,47 +8,51 @@
 static int refresh_input_states(PCB processes[], int count, int *io_owner)
 {
     int remaining = 0;
+
     for (int i = 0; i < count; i++) {
         if (processes[i].state == NEW || processes[i].state == TERMINATED) continue;
+
         if (update_input_state(&processes[i]) < 0) return -1;
+
         if (processes[i].state != TERMINATED) remaining++;
     }
+
     if (*io_owner >= 0 && processes[*io_owner].state == TERMINATED) {
         *io_owner = -1;
     }
+
+    // note to self : remaining is the number of started processes that have not been terminated yet
     return remaining;
 }
+
+
 
 // Adjusts the quantum based on CPU utilization and enforces its limits.
 static int adjust_quantum(int quantum, double utilization) {
     // Validate CPU utilization
-    if (utilization < 0 || utilization > 100)
-    {
+    if (utilization < 0 || utilization > 100) {
         return quantum;
     }
 
     // Adjust quantum based on CPU utilization
-    if (utilization < 40.0)
-    {
+    if (utilization < 40.0){
         quantum = (int)(quantum * 1.2);
     }
-    else if (utilization > 80.0)
-    {
+    else if (utilization > 80.0){
         quantum = (int)(quantum * 0.8);
     }
 
     // Enforce quantum limits
-    if (quantum > MAX_QUANTUM)
-    {
+    if (quantum > MAX_QUANTUM){
         quantum = MAX_QUANTUM;
     }
-    else if (quantum < MIN_QUANTUM)
-    {
+    else if (quantum < MIN_QUANTUM){
         quantum = MIN_QUANTUM;
     }
 
     return quantum;
 }
+
 
 
 // Schedules processes in rotation using a fixed quantum until they terminate.
@@ -158,6 +162,7 @@ int schedule_round_robin(PCB processes[], int count, int quantum) {
                 utilization
             );
         }
+
         if (!ran_process) {
             display_monitor(processes, count, "Round Robin", quantum, quantum, utilization);
             if (remaining > 0) {
@@ -292,7 +297,9 @@ int schedule_dqts(PCB processes[], int count, int quantum) {
             );
         }
         if (!ran_process) {
+
             display_monitor(processes, count, "DQTS", previous_quantum, quantum, utilization);
+            
             if (remaining > 0) {
                 struct timespec delay = {0, 10000000L};
                 nanosleep(&delay, NULL);
