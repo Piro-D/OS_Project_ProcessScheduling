@@ -74,8 +74,7 @@ int main(void)
 
     // Clear remaining characters from the input line
     int ch;
-    while ((ch = getchar()) != '\n' && ch != EOF) {
-    }
+    while ((ch = getchar()) != '\n' && ch != EOF)
 
     if (choice == 3) {
         return 0;
@@ -111,58 +110,40 @@ int main(void)
     
     // Execute Round Robin scheduling
     if (!failed) {
-        // if (schedule_round_robin(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
-        //     failed = 1;
-        // }
+        int result;
 
-        // if (schedule_dqts(processes, PROCESS_COUNT, INITIAL_QUANTUM) < 0) {
-        //     failed = 1;
-        // }
-
-
-
-
-        if (!failed)
+        if (choice == 1)
         {
-            int result;
+            printf("\nStarting Traditional Round Robin...\n");
 
-            if (choice == 1)
-            {
-                printf("\nStarting Traditional Round Robin...\n");
+            result = schedule_round_robin(
+                processes,
+                PROCESS_COUNT,
+                INITIAL_QUANTUM
+            );
+        }
+        else
+        {
+            printf("\nStarting Dynamic Quantum Time-Sharing...\n");
 
-                result = schedule_round_robin(
-                    processes,
-                    PROCESS_COUNT,
-                    INITIAL_QUANTUM
-                );
-            }
-            else
-            {
-                printf("\nStarting Dynamic Quantum Time-Sharing...\n");
+            result = schedule_dqts(
+                processes,
+                PROCESS_COUNT,
+                INITIAL_QUANTUM
+            );
+        }
 
-                result = schedule_dqts(
-                    processes,
-                    PROCESS_COUNT,
-                    INITIAL_QUANTUM
-                );
-            }
-
-            if (result < 0)
-            {
-                failed = 1;
-            }
+        if (result < 0){
+            failed = 1;
         }
 
     }
     
 
 
-
     if (failed) {
-
         // Terminate and reap all remaining child processes
-        for (int i = 0; i < PROCESS_COUNT; i++)
-        {
+        for (int i = 0; i < PROCESS_COUNT; i++){
             if (processes[i].pid > 0 && processes[i].state != TERMINATED) {
                 
                 kill(processes[i].pid, SIGKILL);
