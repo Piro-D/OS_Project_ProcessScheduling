@@ -80,8 +80,7 @@ int main(void)
         return 0;
     }
 
-    if (choice != 1 && choice != 2)
-    {
+    if (choice != 1 && choice != 2){
         printf("Invalid selection.\n");
         return 1;
     }
@@ -108,12 +107,12 @@ int main(void)
     }
 
     
-    // Execute Round Robin scheduling
+    
     if (!failed) {
         int result;
 
-        if (choice == 1)
-        {
+        // Execute Round Robin scheduling
+        if (choice == 1) {
             printf("\nStarting Traditional Round Robin...\n");
 
             result = schedule_round_robin(
@@ -122,8 +121,8 @@ int main(void)
                 INITIAL_QUANTUM
             );
         }
-        else
-        {
+        // Execute DQTS
+        else{
             printf("\nStarting Dynamic Quantum Time-Sharing...\n");
 
             result = schedule_dqts(
